@@ -1,0 +1,47 @@
+#!/bin/sh
+# プロジェクト・タスク (SPEC §9.6) の雛形を作る。
+set -eu
+
+case "${1:-}" in
+  --haj-describe)
+    echo ".haj/tasks/<名前> の雛形を作る (haj run <名前> で呼ぶタスク)"
+    exit 0
+    ;;
+  --haj-help)
+    cat <<'EOF'
+使い方: haj new task <名前>
+
+現在のプロジェクトの .haj/tasks/<名前> に、規約フック一式
+(--haj-describe / --haj-help / --haj-complete / --haj-env) 入りの
+実行ファイルを 0755 で作る。既にあれば何もしない (上書きしない)。
+
+名前は作る前に検証する — 予約語や使えない文字は、置いてから
+気づくのではなく生成時に止まる。
+
+  haj new task build
+  $EDITOR .haj/tasks/build
+  haj run build
+EOF
+    exit 0
+    ;;
+  --haj-complete)
+    shift
+    [ $# -eq 0 ] && echo "(新しいタスクの名前)"
+    exit 0
+    ;;
+esac
+
+. "${HAJ_ROOT:?haj 経由で実行してください}/lib/common.sh"
+
+NAME="${1:-}"
+[ -n "$NAME" ] || die "使い方: haj new task <名前>"
+valid_name "$NAME" || die "タスク名にできません: $NAME (予約語・記号・先頭の . - は不可)"
+[ -n "${HAJ_PROJECT_DIR:-}" ] || die "プロジェクトの外です (.haj のあるリポジトリの中で実行する。境界を切るなら: haj new project)"
+
+DEST="$HAJ_PROJECT_DIR/.haj/tasks/$NAME"
+render "$NAME" "haj run $NAME" "haj help run $NAME" "$DEST"
+
+echo "作りました: $DEST"
+echo "  編集: ${EDITOR:-vi} $DEST"
+echo "  実行: haj run $NAME"
+echo "  確認: haj run   # 一覧に説明が出るか (キャッシュを疑うときは HAJ_NO_CACHE=1)"

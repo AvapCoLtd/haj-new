@@ -1,0 +1,57 @@
+#!/bin/sh
+# コマンド (SPEC §2) の雛形を作る。
+set -eu
+
+case "${1:-}" in
+  --haj-describe)
+    echo "commands/<名前> の雛形を作る (--user で個人スコープ)"
+    exit 0
+    ;;
+  --haj-help)
+    cat <<'EOF'
+使い方: haj new command [--user] <名前>
+
+規約フック一式入りの実行ファイルを 0755 で作る。既にあれば何もしない。
+
+  haj new command mig          現在のプロジェクトの .haj/commands/mig
+  haj new command --user mig   ~/.config/haj/commands/mig (個人スコープ)
+
+素の haj <名前> で呼ぶ「語彙」を作るためのもの。install / build のような
+リポジトリの作業動詞なら haj new task を使う (haj run <名前> で呼ぶ)。
+EOF
+    exit 0
+    ;;
+  --haj-complete)
+    shift
+    [ $# -eq 0 ] && printf '%s\n' "--user" "(新しいコマンドの名前)"
+    exit 0
+    ;;
+esac
+
+. "${HAJ_ROOT:?haj 経由で実行してください}/lib/common.sh"
+
+USER_SCOPE=0
+NAME=""
+for A in "$@"; do
+  case "$A" in
+    --user) USER_SCOPE=1 ;;
+    -*) die "未知のフラグです: $A (使い方: haj new command [--user] <名前>)" ;;
+    *) [ -z "$NAME" ] && NAME="$A" || die "名前は1つだけ: $A" ;;
+  esac
+done
+[ -n "$NAME" ] || die "使い方: haj new command [--user] <名前>"
+valid_name "$NAME" || die "コマンド名にできません: $NAME (予約語・記号・先頭の . - は不可)"
+
+if [ "$USER_SCOPE" = 1 ]; then
+  DEST="${XDG_CONFIG_HOME:-$HOME/.config}/haj/commands/$NAME"
+else
+  [ -n "${HAJ_PROJECT_DIR:-}" ] || die "プロジェクトの外です (個人スコープなら --user、境界を切るなら haj new project)"
+  DEST="$HAJ_PROJECT_DIR/.haj/commands/$NAME"
+fi
+
+render "$NAME" "haj $NAME" "haj help $NAME" "$DEST"
+
+echo "作りました: $DEST"
+echo "  編集: ${EDITOR:-vi} $DEST"
+echo "  実行: haj $NAME"
+echo "  確認: haj help   # 一覧に説明が出るか (キャッシュを疑うときは HAJ_NO_CACHE=1)"

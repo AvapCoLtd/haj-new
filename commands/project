@@ -1,0 +1,45 @@
+#!/bin/sh
+# プロジェクト境界 (SPEC §2.1) を切る — .haj/ と config を作る。
+set -eu
+
+case "${1:-}" in
+  --haj-describe)
+    echo "このリポジトリに .haj/ を作る (プロジェクト境界を切る)"
+    exit 0
+    ;;
+  --haj-help)
+    cat <<'EOF'
+使い方: haj new project [<名前>]
+
+カレントディレクトリに .haj/ と .haj/config を作り、ここをプロジェクトに
+する。名前を省くとディレクトリ名。既に .haj があれば何もしない。
+
+そのあと:
+
+  haj new task <名前>      リポジトリの作業 (haj run <名前> で呼ぶ)
+  haj new command <名前>   語彙を増やすコマンド (haj <名前> で呼ぶ)
+EOF
+    exit 0
+    ;;
+  --haj-complete)
+    shift
+    [ $# -eq 0 ] && echo "(プロジェクトの表示名。省くとディレクトリ名)"
+    exit 0
+    ;;
+esac
+
+. "${HAJ_ROOT:?haj 経由で実行してください}/lib/common.sh"
+
+[ -d .haj ] && die "既に .haj があります ($(pwd)/.haj)"
+NAME="${1:-$(basename "$(pwd)")}"
+[ -n "$NAME" ] || die "名前が空です"
+
+mkdir .haj
+{
+  echo "name = $NAME"
+  echo "# root = false   # モノレポの子で、親のコマンドも継承するときだけ"
+} > .haj/config
+
+echo "作りました: $(pwd)/.haj (name = $NAME)"
+echo "  次: haj new task <名前> / haj new command <名前>"
+echo "  確認: haj   # 先頭に「プロジェクト: $NAME」と出る"

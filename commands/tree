@@ -1,0 +1,135 @@
+#!/bin/sh
+# 配布ツリー (SPEC §9.5) の骨組みを作る。
+set -eu
+
+case "${1:-}" in
+  --haj-describe)
+    echo "配布ツリーの骨組みを作る (config + commands/ + README、git init まで)"
+    exit 0
+    ;;
+  --haj-help)
+    cat <<'EOF'
+使い方: haj new tree <ディレクトリ> [--name <ツリー名>] [--namespace]
+                     [--remote-origin <gitのURL>]
+
+haj tree install で配れるリポジトリの骨組みを作り、git init までする:
+
+  <ディレクトリ>/         (git init 済み。--remote-origin で origin も設定)
+  ├── config              name (と --namespace なら expose = namespace)
+  ├── commands/example    規約フック一式入りの実例 (改名して使う)
+  ├── docs/quickref.md    圧縮リファレンスの雛形 (haj help --quick が連結する)
+  └── README.md
+
+--namespace を付けると expose = namespace で生成される。install / update の
+ような汎用動詞を配るツリーはこれ (素の語彙に生えず haj <ツリー名> <名前> で呼ぶ)。
+名前がそのまま意味になるコマンド群なら不要 (既定 = flat)。
+
+  haj new tree ./haj-hoge --namespace \
+    --remote-origin git@github.com:you/haj-hoge.git
+
+最初のコミットと push は自分でやる (署名は本人のもの)。
+EOF
+    exit 0
+    ;;
+  --haj-complete)
+    shift
+    [ $# -eq 0 ] && printf '%s\n' "--name" "--namespace" "--remote-origin" "(作るディレクトリ)"
+    exit 0
+    ;;
+esac
+
+. "${HAJ_ROOT:?haj 経由で実行してください}/lib/common.sh"
+
+DIR=""
+TREE_NAME=""
+NAMESPACE=0
+REMOTE=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --name)
+      [ $# -ge 2 ] || die "--name には値が要ります"
+      TREE_NAME="$2"
+      shift 2
+      ;;
+    --remote-origin)
+      [ $# -ge 2 ] || die "--remote-origin には値が要ります"
+      REMOTE="$2"
+      shift 2
+      ;;
+    --namespace) NAMESPACE=1; shift ;;
+    -*) die "未知のフラグです: $1" ;;
+    *) [ -z "$DIR" ] && DIR="$1" || die "ディレクトリは1つだけ: $1"; shift ;;
+  esac
+done
+[ -n "$DIR" ] || die "使い方: haj new tree <ディレクトリ> [--name <ツリー名>] [--namespace] [--remote-origin <gitのURL>]"
+[ -e "$DIR" ] && die "既にあります: $DIR"
+
+# fail-fast: 作ってから git が無いと気づくより、作る前に止まる
+command -v git >/dev/null 2>&1 || GIT_MISSING=1
+[ -n "$REMOTE" ] && [ "${GIT_MISSING:-0}" = 1 ] && die "--remote-origin には git が必要です"
+
+TREE_NAME="${TREE_NAME:-$(basename "$DIR")}"
+valid_name "$TREE_NAME" || die "ツリー名にできません: $TREE_NAME"
+
+mkdir -p "$DIR/commands"
+
+{
+  echo "name = $TREE_NAME"
+  if [ "$NAMESPACE" = 1 ]; then
+    echo "expose = namespace"
+  else
+    echo "# expose = namespace   # 汎用動詞を配るなら (素の語彙に生えず haj $TREE_NAME <名前> で呼ぶ)"
+  fi
+} > "$DIR/config"
+
+if [ "$NAMESPACE" = 1 ]; then
+  render "example" "haj $TREE_NAME example" "haj help $TREE_NAME example" "$DIR/commands/example"
+else
+  render "example" "haj example" "haj help example" "$DIR/commands/example"
+fi
+
+cat > "$DIR/README.md" <<EOF
+# $TREE_NAME — haj ツリー
+
+TODO: このツリーが配るものの説明。
+
+\`\`\`sh
+haj tree install ${REMOTE:-<このリポジトリの git URL>}
+\`\`\`
+
+コマンドの書き方は \`haj docs writing-commands\`、配り方は \`haj docs trees\`。
+EOF
+
+# 圧縮リファレンスの雛形 (SPEC §9.5)。namespace ツリーは {TREE} で書く —
+# インストール名は使用者が選ぶので、配布物は自分の名前を知らない。
+mkdir -p "$DIR/docs"
+if [ "$NAMESPACE" = 1 ]; then
+  cat > "$DIR/docs/quickref.md" <<'EOF'
+haj {TREE} example <引数>    一行でできることの例 (1コマンド1〜2行・例文中心に保つ)
+EOF
+else
+  cat > "$DIR/docs/quickref.md" <<'EOF'
+haj example <引数>    一行でできることの例 (1コマンド1〜2行・例文中心に保つ)
+EOF
+fi
+
+echo "作りました: $DIR/ (config + commands/example + docs/quickref.md + README.md)"
+
+if [ "${GIT_MISSING:-0}" = 1 ]; then
+  echo "  (git が見つからないので git init は飛ばした)"
+else
+  git -C "$DIR" init --quiet
+  BRANCH=$(git -C "$DIR" symbolic-ref --short HEAD 2>/dev/null || echo master)
+  if [ -n "$REMOTE" ]; then
+    git -C "$DIR" remote add origin "$REMOTE"
+    echo "  git init 済み (origin = $REMOTE)"
+    echo "  次: git -C $DIR add -A && git -C $DIR commit -m 'ツリーの骨組み'"
+    echo "      git -C $DIR push -u origin $BRANCH"
+    echo "      haj tree install $REMOTE"
+  else
+    echo "  git init 済み (origin は未設定。--remote-origin で指定できる)"
+    echo "  次: git -C $DIR add -A && git -C $DIR commit -m 'ツリーの骨組み'"
+    echo "      haj tree install $DIR   # ローカルのままでも入る"
+  fi
+fi
+echo "  commands/example は改名して使う (haj new command の雛形と同じ型)"
