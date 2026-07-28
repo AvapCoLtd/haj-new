@@ -1,5 +1,8 @@
 # haj-new — コマンド/タスク/ツリーの雛形を作る haj ツリー
 
+{@project haj}
+{@link rel=profile} [haj profile](https://gitlab.avaper.day/avap/haj/gitlab-profile)
+
 規約フック一式入りの雛形を、正しい置き場に 0755 で生成する。実行ビットの
 付け忘れ・予約語の名前・フックの順序といった既知の落とし穴を、生成時に潰す。
 
